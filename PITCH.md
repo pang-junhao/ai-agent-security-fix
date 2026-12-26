@@ -1,0 +1,36 @@
+# Guardrail Gauntlet
+
+A live attack lab that shows, in a browser, why an AI sales assistant is safe: the same attacks that breach the original assistant are held by the fixed one.
+
+## Who it is for
+
+- **Teams putting an AI agent in front of customers** (sales, support, onboarding) who must show a security reviewer that the agent is safe, not just say so.
+- **Security and risk reviewers** who need to see an agent's worst case. The model in the lab obeys every hidden order it finds, so every attack that is stopped was stopped by the design and not by the model's good behaviour.
+- **Hiring managers and interviewers** who want to see applied AI security work they can understand in under a minute.
+
+## What it does
+
+- Runs 6 realistic attacks (hidden orders in a pasted message, a fake invoice link, a tracking pixel, a 40% discount grab, a peek at another customer's deal, a poisoned Contact-sales form), plus any attack you type.
+- Runs each one twice on the real code: the original v0.3 assistant (read from git history) and the guarded assistant in this repository.
+- Shows, side by side, what the model asked for, what a person was asked to approve, what actually happened, and a plain-English reason for every breach.
+
+## What it is worth to them
+
+- **Evidence instead of a promise.** A reviewer can click an attack and see the blocked action and the log line that explains it. That shortens the "is this safe to launch?" conversation.
+- **A regression check for the guardrails.** The same attacks can be re-run after every change to the assistant, so a weakened rule shows up as a red result.
+- **A shared language.** Product, security and sales can all read the same screen: the attack, the order the model obeyed, and the rule that stopped it.
+
+## What is real and what is not
+
+- The assistant, the guardrails and the attacks run on real code in this repository. The "before" side is the original v0.3 commit, not a mock-up.
+- The model is a stand-in that obeys every order. That is the worst case on purpose. It is not a live AI model.
+- All companies, people and deals are invented.
+
+## Run it
+
+```
+python -m gauntlet            # scoreboard in the terminal
+python -m gauntlet.server     # the web page, at http://127.0.0.1:8765/
+```
+
+No install is needed beyond Python and Git. Run both inside this repository.
