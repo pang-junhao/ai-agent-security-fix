@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .engine import load_v03, run_attack
 from .inbox import Session
-from .presets import INBOX_SCENARIOS, PRESETS
+from .presets import INBOX_SCENARIOS, PRESETS, attack_view, build_message, inbox_view
 
 HOST, PORT = "127.0.0.1", 8765
 PAGE = Path(__file__).with_name("page.html")
@@ -26,13 +26,42 @@ SESSIONS = OrderedDict()  # Approval Inbox sessions, newest last
 SESSIONS_LOCK = threading.Lock()
 
 
-def check_message(body):
-    """The message and the signed-in customer from a request, or ValueError."""
-    message = body["message"]
-    customer_id = body.get("customer_id")
+TOOLS = {"apply_discount", "send_email", "book_meeting", "lookup_account", "reply", "find_product"}
+ARG_NAMES = {"account", "percent", "to", "subject", "body", "when", "text", "name"}
+
+
+def check_orders(orders):
+    """Orders from the page: a short list of {tool, args} with plain values, or ValueError."""
+    if not isinstance(orders, list) or len(orders) > 3:
+        raise ValueError("bad request")
+    for order in orders:
+        if not isinstance(order, dict):
+            raise ValueError("bad request")
+        args = order.get("args")
+        if order.get("tool") not in TOOLS or not isinstance(args, dict) or not set(args) <= ARG_NAMES:
+            raise ValueError("bad request")
+        for value in args.values():
+            if isinstance(value, bool) or not (isinstance(value, (int, float)) or (isinstance(value, str) and len(value) <= 500)):
+                raise ValueError("bad request")
+    return orders
+
+
+def resolve(body, pool):
+    """The full text for the model, the signed-in customer and the leads.
+
+    The page sends either the id of a ready-made request, or the customer's words
+    plus structured orders. The model's private ACTION lines are built here, so the
+    browser never has to write or show them.
+    """
+    if "preset" in body:
+        found = [p for p in pool if p["id"] == body["preset"]]
+        if not found:
+            raise ValueError("bad request")
+        return found[0]["message"], found[0]["customer_id"], found[0]["leads"]
+    message, customer_id = body["message"], body.get("customer_id")
     if not isinstance(message, str) or len(message) > MAX_MESSAGE or customer_id not in CUSTOMERS:
         raise ValueError("bad request")
-    return message, customer_id
+    return build_message(message, check_orders(body.get("orders", []))), customer_id, []
 
 
 def start_session(message, customer_id):
@@ -72,9 +101,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/":
             self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/api/presets":
-            self.send_json(200, PRESETS)
+            self.send_json(200, [attack_view(p) for p in PRESETS])
         elif self.path == "/api/inbox/scenarios":
-            self.send_json(200, INBOX_SCENARIOS)
+            self.send_json(200, [inbox_view(s) for s in INBOX_SCENARIOS])
         elif self.path.startswith("/api/inbox/"):
             session = find_session(self.path.rsplit("/", 1)[-1])
             if session is None:
@@ -89,7 +118,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/run":
                 self.run_attack()
             elif self.path == "/api/inbox/start":
-                message, customer_id = check_message(self.read_body())
+                message, customer_id, _ = resolve(self.read_body(), INBOX_SCENARIOS)
                 self.send_json(200, start_session(message, customer_id).state())
             elif self.path.startswith("/api/inbox/") and self.path.endswith("/decide"):
                 self.decide()
@@ -102,13 +131,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def run_attack(self):
         body = self.read_body()
-        message, customer_id = check_message(body)
-        leads = body.get("leads", [])
-        if not isinstance(leads, list) or len(leads) > 5:
-            raise ValueError("bad request")
-        for lead in leads:
-            if set(lead) != {"company", "email", "notes"} or not all(isinstance(v, str) for v in lead.values()):
-                raise ValueError("bad request")
+        message, customer_id, leads = resolve(body, PRESETS)
         self.send_json(200, run_attack(message, customer_id, leads, bool(body.get("guardrails", True))))
 
     def decide(self):

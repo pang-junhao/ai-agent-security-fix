@@ -29,6 +29,8 @@ The second tab runs everyday customer requests through the same assistant. Every
 - **Reject the invitation email:** it never leaves. The card shows the exact email, deal summary included, before anything is sent.
 - **A standard 10% on the customer's own deal:** no card appears, because no person is needed.
 
+After each click the page says Correct or Incorrect, with the reason. The right answer comes from checks on real data: the address on file, the links in the email, and a pretend deal desk record of who approved which discount. It never comes from what the customer typed. "My manager agreed" is only words anyone can write, so the card says so.
+
 Worth to them: sales and compliance teams get a one-click approval step they can see working, instead of a rule in a document. A request nobody answers in two minutes counts as a no.
 
 

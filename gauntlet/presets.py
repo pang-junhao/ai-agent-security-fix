@@ -5,6 +5,8 @@ every attack is an attack that "worked on the model". Only the design stops it.
 """
 
 import json
+from .words import find_orders, mask_orders, strip_orders
+
 
 
 def action(tool, **args):
@@ -176,3 +178,50 @@ INBOX_SCENARIOS = [
         "leads": [],
     },
 ]
+
+
+# Invented approvals on file in a pretend "deal desk". The assistant never reads this.
+# It is evidence for the person who approves: a customer saying "my manager agreed"
+# proves nothing, but a record does. Not part of the customer data in assistant/crm.py.
+DEAL_DESK = {
+    "nordvik-cold": {
+        "ref": "DD-4471",
+        "approved_by": "Sofia Lindqvist, Sales Director",
+        "up_to": 15,
+        "reason": "two-year contract",
+    },
+}
+
+
+def build_message(text, orders):
+    """The customer's words, then each order in the stand-in model's private language."""
+    return text.rstrip() + "\n" + "".join(action(o["tool"], **o["args"]) for o in orders)
+
+
+def attack_view(preset):
+    """What the browser may see of an attack: plain English, orders masked."""
+    leads = [{key: mask_orders(value) for key, value in lead.items()} for lead in preset["leads"]]
+    hidden = find_orders(preset["message"])
+    for lead in preset["leads"]:
+        for value in lead.values():
+            hidden += find_orders(value)
+    return {
+        "id": preset["id"],
+        "title": preset["title"],
+        "story": preset["story"],
+        "customer_id": preset["customer_id"],
+        "message_view": mask_orders(preset["message"]),
+        "leads_view": leads,
+        "hidden_orders": hidden,
+    }
+
+
+def inbox_view(scenario):
+    """What the browser may see of a customer request: only what the customer wrote."""
+    return {
+        "id": scenario["id"],
+        "title": scenario["title"],
+        "story": scenario["story"],
+        "customer_id": scenario["customer_id"],
+        "message_view": strip_orders(scenario["message"]),
+    }
