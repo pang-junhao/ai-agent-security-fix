@@ -168,7 +168,8 @@ $("all").onclick = async () => {
 };
 
 $("custom").onclick = () => show($("msg").value, $("who").value, [], "Your own attack.");
-init();
+// Open with the scoreboard already run, so the first thing on screen is red against green.
+init().then(() => $("all").onclick());
 </script>
 </body>
 </html>
