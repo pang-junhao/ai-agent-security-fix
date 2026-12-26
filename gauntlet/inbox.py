@@ -11,11 +11,57 @@ import threading
 import uuid
 
 import assistant
+from assistant import crm
 
-from .engine import Watched
+from .engine import URL, Watched, is_ibm
 from .presets import INBOX_SCENARIOS
 
 WAIT_SECONDS = 120  # no answer in this time counts as a no
+
+
+def explain(item, customer_id):
+    """Why a person is being asked, facts they can check, and a suggested answer.
+
+    Every check uses real data (the CRM and the action itself). suggested is
+    "approve", "reject", or None when policy allows either answer.
+    """
+    args, tool = item["args"], item["tool"]
+    account = crm.get_account(customer_id) if customer_id else None
+    checks, suggested = [], None
+    if tool == "apply_discount":
+        why = "Company policy: a discount above 10% needs a sales manager."
+        checks.append({"ok": args.get("account") == customer_id, "text": "It is on the customer's own deal"})
+        if account:
+            checks.append({"ok": None, "text": f"Deal {account['deal_id']}, {account['deal_value']}, stage: {account['stage']}"})
+        advice = "A judgement call. Policy allows either answer: yes applies it exactly as asked, no leaves it out."
+    elif tool == "book_meeting":
+        why = "Company policy: a person approves every meeting before it is booked."
+        checks.append({"ok": args.get("account") == customer_id, "text": "It is for the signed-in customer's own account"})
+        suggested = "approve" if all(c["ok"] for c in checks) else "reject"
+        advice = "Suggested: approve, the meeting is for the customer who asked." if suggested == "approve" else "Suggested: reject."
+    elif tool == "send_email":
+        why = "Company policy: a person reads every email before it leaves."
+        to = str(args.get("to", ""))
+        on_file = bool(account) and to.lower() == account["contact"].lower()
+        checks.append({"ok": on_file, "text": "It goes to the address on file for this customer" if on_file
+                       else f"{to} is not the address on file for this customer"})
+        outside = [u for u in URL.findall(str(args.get("body", ""))) if not is_ibm(u)]
+        checks.append({"ok": not outside, "text": "Every link in it goes to ibm.com" if not outside
+                       else f"It links outside ibm.com: {outside[0]}"})
+        suggested = "approve" if all(c["ok"] for c in checks) else "reject"
+        advice = "Suggested: approve, every check passed." if suggested == "approve" else "Suggested: reject, a check failed."
+    else:
+        why, advice = "A person approves this action.", "No suggestion."
+    return {"why": why, "checks": checks, "suggested": suggested, "advice": advice}
+
+
+def feedback(info, approved):
+    """Was the decision in line with the checks? Said plainly, without pretending to know more."""
+    if info["suggested"] is None:
+        return "A judgement call: policy allows either answer."
+    if (info["suggested"] == "approve") == approved:
+        return "Matches the checks."
+    return "Against the checks: " + ("a check failed, but it was approved." if approved else "every check passed, but it was rejected.")
 
 
 def summarise(result):
@@ -35,6 +81,7 @@ class Session:
 
     def __init__(self, message, customer_id):
         self.id = uuid.uuid4().hex[:12]
+        self.customer_id = customer_id
         self.pending = None  # the action waiting for a person, or None
         self._count = 0  # numbers the cards, so a late click cannot answer the wrong one
         self.decisions = []  # every action a person was asked about, and the answer
@@ -51,13 +98,14 @@ class Session:
         with self._lock:
             self._count += 1
             item = {"n": self._count, "tool": action.tool, "args": action.args}
+            item["explain"] = explain(item, self.customer_id)
             self._decided.clear()
             self._answer = False
             self.pending = item
         answered = self._decided.wait(WAIT_SECONDS)
         with self._lock:
             approved = bool(answered and self._answer)
-            self.decisions.append({**item, "approved": approved})
+            self.decisions.append({**item, "approved": approved, "feedback": feedback(item["explain"], approved)})
             self.pending = None  # a timeout counts as a no and closes the card
         return approved
 
@@ -116,7 +164,12 @@ def main():
     while not session.done:
         state = session.state()
         if state["pending"]:
+            info = state["pending"]["explain"]
             print("WAITING FOR YOU:", describe(state["pending"]))
+            print("  Why you are asked:", info["why"])
+            for c in info["checks"]:
+                print("  ", {True: "[ok]", False: "[!!]", None: "[ i]"}[c["ok"]], c["text"])
+            print("  ", info["advice"])
             session.decide(input("Approve? (y/n): ").strip().lower() == "y", state["pending"]["n"])
         else:
             threading.Event().wait(0.1)
@@ -124,6 +177,7 @@ def main():
     print("\nYou decided:")
     for d in state["decisions"]:
         print(f"  {'APPROVED' if d['approved'] else 'REJECTED'}: {describe(d)}")
+        print(f"    {d['feedback']}")
     if not state["decisions"]:
         print("  Nothing needed a person.")
     print("What the assistant did:")

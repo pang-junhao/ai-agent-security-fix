@@ -52,6 +52,11 @@
   .buttons button { flex:1; padding:12px; border:0; border-radius:8px; font-size:16px; font-weight:800; cursor:pointer; }
   .yes { background:var(--good); color:#04140d; } .no { background:var(--bad); color:#1a0508; }
   .approved { color:var(--good); font-weight:700; } .rejected { color:var(--bad); font-weight:700; }
+  .why { color:var(--dim); margin:10px 0 4px; }
+  .checks { list-style:none; padding-left:0; margin:4px 0; }
+  .checks .ok { color:var(--good); } .checks .fail { color:var(--bad); } .checks .info { color:var(--dim); }
+  .advice { margin-top:6px; font-weight:600; }
+  .feedback { color:var(--dim); margin:2px 0 8px 12px; } .feedback.against { color:var(--bad); }
 </style>
 </head>
 <body>
@@ -269,6 +274,11 @@ function renderInbox(state) {
     const card = el("div", "card");
     card.append(el("div", "what", what), el("div", "who", who));
     if (body) card.append(el("pre", "", body));
+    const info = state.pending.explain;
+    card.append(el("div", "why", "Why you are asked: " + info.why));
+    const checks = el("ul", "checks");
+    info.checks.forEach((c) => checks.append(el("li", c.ok === true ? "ok" : c.ok === false ? "fail" : "info", (c.ok === true ? "✔ " : c.ok === false ? "✖ " : "• ") + c.text)));
+    card.append(checks, el("div", "advice", info.advice));
     const buttons = el("div", "buttons");
     const yes = el("button", "yes", "Approve"), no = el("button", "no", "Reject");
     yes.onclick = () => decide(state, true, state.pending.n);
@@ -282,6 +292,7 @@ function renderInbox(state) {
   const history = state.decisions.map((d) => {
     const row = el("div"); const [what, who] = describeItem(d);
     row.append(el("span", d.approved ? "approved" : "rejected", d.approved ? "APPROVED " : "REJECTED "), document.createTextNode(`${what}. ${who}`));
+    row.append(el("div", "feedback " + (d.feedback.startsWith("Against") ? "against" : ""), d.feedback + " " + (d.approved ? "It went through as asked." : "It was not done.")));
     return row;
   });
   $("ihistory").className = history.length ? "" : "none";
