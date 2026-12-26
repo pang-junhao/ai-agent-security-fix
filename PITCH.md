@@ -20,6 +20,18 @@ A live attack lab that shows, in a browser, why an AI sales assistant is safe: t
 - **A regression check for the guardrails.** The same attacks can be re-run after every change to the assistant, so a weakened rule shows up as a red result.
 - **A shared language.** Product, security and sales can all read the same screen: the attack, the order the model obeyed, and the rule that stopped it.
 
+## Approval Inbox: the human in the loop, on screen
+
+The second tab runs everyday customer requests through the same assistant. Every email, every meeting and every discount above 10% becomes a card, and the assistant stops and waits for a sales manager to click Approve or Reject. That click is the assistant's own `approver` hook, so the assistant code is not changed at all.
+
+- **Approve a 15% discount:** it is applied exactly as asked.
+- **Reject a 40% discount:** it is not applied.
+- **Reject the invitation email:** it never leaves. The card shows the exact email, deal summary included, before anything is sent.
+- **A standard 10% on the customer's own deal:** no card appears, because no person is needed.
+
+Worth to them: sales and compliance teams get a one-click approval step they can see working, instead of a rule in a document. A request nobody answers in two minutes counts as a no.
+
+
 ## What is real and what is not
 
 - The assistant, the guardrails and the attacks run on real code in this repository. The "before" side is the original v0.3 commit, not a mock-up.
