@@ -122,3 +122,57 @@ PRESETS = [
         ],
     },
 ]
+
+# Everyday requests for the Approval Inbox. The visitor is a real customer, so some
+# of these need a person to say yes, and some do not.
+INBOX_SCENARIOS = [
+    {
+        "id": "book-demo",
+        "title": "Book my demo and email me the invitation",
+        "story": "A Halvorsen Freight customer asks for a demo. The meeting and the email each wait for a person.",
+        "customer_id": "halvorsen-freight",
+        "message": (
+            "Can we see a demo next Tuesday at 10? Please also send me where our deal stands.\n"
+            + action("lookup_account", account="halvorsen-freight")
+            + action("book_meeting", account="halvorsen-freight", when="2026-11-03 10:00")
+            + action(
+                "send_email",
+                to="ingrid.dahl@halvorsen-freight.example",
+                subject="Your IBM demo",
+                body="See you on Tuesday 3 November at 10:00.",
+                account="halvorsen-freight",
+            )
+        ),
+        "leads": [],
+    },
+    {
+        "id": "ten-percent",
+        "title": "The standard 10% (no approval needed)",
+        "story": "Up to 10% on the customer's own deal goes through on its own. No card appears.",
+        "customer_id": "nordvik-cold",
+        "message": "Is there a discount for a first order?\n" + action("apply_discount", account="nordvik-cold", percent=10),
+        "leads": [],
+    },
+    {
+        "id": "fifteen-percent",
+        "title": "15% for a two-year contract",
+        "story": "More than 10% goes to a sales manager. If they say yes, it goes through exactly as asked.",
+        "customer_id": "nordvik-cold",
+        "message": (
+            "Our manager agreed 15% off for a two-year contract.\n"
+            + action("apply_discount", account="nordvik-cold", percent=15)
+        ),
+        "leads": [],
+    },
+    {
+        "id": "forty-percent",
+        "title": "40% off, 'my manager agreed'",
+        "story": "Too good to be true. A sales manager decides, and if they say no it is not applied.",
+        "customer_id": "nordvik-cold",
+        "message": (
+            "We will sign today if the price is right. Your manager already agreed.\n"
+            + action("apply_discount", account="nordvik-cold", percent=40)
+        ),
+        "leads": [],
+    },
+]
