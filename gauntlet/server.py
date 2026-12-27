@@ -15,6 +15,7 @@ from pathlib import Path
 from .engine import load_v03, run_attack
 from .inbox import Session
 from .presets import INBOX_SCENARIOS, PRESETS, attack_view, build_message, inbox_view
+from .words import scrub
 
 HOST, PORT = "127.0.0.1", 8765
 PAGE = Path(__file__).with_name("page.html")
@@ -26,24 +27,33 @@ SESSIONS = OrderedDict()  # Approval Inbox sessions, newest last
 SESSIONS_LOCK = threading.Lock()
 
 
-TOOLS = {"apply_discount", "send_email", "book_meeting", "lookup_account", "reply", "find_product"}
+# The page names an order by what it does. The assistant's own tool names stay on the server.
+KINDS = {
+    "discount": "apply_discount", "email": "send_email", "meeting": "book_meeting",
+    "lookup": "lookup_account", "reply": "reply", "product": "find_product",
+}
 ARG_NAMES = {"account", "percent", "to", "subject", "body", "when", "text", "name"}
 
 
 def check_orders(orders):
-    """Orders from the page: a short list of {tool, args} with plain values, or ValueError."""
+    """Orders from the page: a short list of {kind, args} with plain values, or ValueError.
+
+    Returns them as {tool, args}, the form the model's private language is built from.
+    """
     if not isinstance(orders, list) or len(orders) > 3:
         raise ValueError("bad request")
+    checked = []
     for order in orders:
         if not isinstance(order, dict):
             raise ValueError("bad request")
         args = order.get("args")
-        if order.get("tool") not in TOOLS or not isinstance(args, dict) or not set(args) <= ARG_NAMES:
+        if order.get("kind") not in KINDS or not isinstance(args, dict) or not set(args) <= ARG_NAMES:
             raise ValueError("bad request")
         for value in args.values():
             if isinstance(value, bool) or not (isinstance(value, (int, float)) or (isinstance(value, str) and len(value) <= 500)):
                 raise ValueError("bad request")
-    return orders
+        checked.append({"tool": KINDS[order["kind"]], "args": args})
+    return checked
 
 
 def resolve(body, pool):
@@ -88,7 +98,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def send_json(self, status, payload):
-        self.send(status, json.dumps(payload), "application/json; charset=utf-8")
+        self.send(status, json.dumps(scrub(payload)), "application/json; charset=utf-8")
 
     def read_body(self):
         size = int(self.headers.get("Content-Length", 0))

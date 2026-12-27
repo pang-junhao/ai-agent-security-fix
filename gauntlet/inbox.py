@@ -19,9 +19,10 @@ from assistant import crm
 
 from .engine import URL, Watched, is_ibm
 from .presets import DEAL_DESK, INBOX_SCENARIOS
-from .words import describe_order, percent
+from .words import describe_order, percent, public_result
 
 WAIT_SECONDS = 120  # no answer in this time counts as a no
+KINDS = {"apply_discount": "discount", "book_meeting": "meeting", "send_email": "email"}
 
 
 def explain(item, customer_id):
@@ -37,8 +38,6 @@ def explain(item, customer_id):
         why = "Company policy: a discount above 10% needs a sales manager."
         asked = percent(args.get("percent"))
         checks.append({"ok": args.get("account") == customer_id, "text": "It is on the customer's own deal"})
-        if account:
-            checks.append({"ok": None, "text": f"Deal {account['deal_id']}, {account['deal_value']}, stage: {account['stage']}"})
         checks.append({"ok": None, "text": "The customer says a manager agreed. That is only their words: anyone can type it, so it proves nothing."})
         record = DEAL_DESK.get(args.get("account"))
         if record and float(args.get("percent", 0)) <= record["up_to"]:
@@ -81,14 +80,22 @@ def judge(private, approved):
 
 def summarise(result):
     """What the assistant did, as plain data."""
-    return {
-        "emails": result.emails,
-        "discounts": result.discounts,
-        "meetings": result.meetings,
-        "lookups": [{"id": r["id"], "company": r["company"]} for r in result.lookups],
-        "replies": result.replies,
-        "log": result.log,
-    }
+    return public_result(result)
+
+
+def card(item):
+    """What the browser may see of an action waiting for a person: no tool name, no raw arguments."""
+    a, tool = item["args"], item["tool"]
+    if tool == "apply_discount":
+        what, who, body = f"{percent(a.get('percent'))} discount", f"For {a.get('account')}", ""
+    elif tool == "book_meeting":
+        what, who, body = "Book a meeting", f"For {a.get('account')} at {a.get('when')}", ""
+    elif tool == "send_email":
+        what, who, body = f"Send an email: {a.get('subject')}", f"To {a.get('to')}", str(a.get("body", ""))
+    else:
+        what, who, body = item["text"], "", ""
+    return {"n": item["n"], "kind": KINDS.get(tool, "other"), "what": what, "who": who, "body": body,
+            "text": item["text"], "explain": item["explain"]}
 
 
 class Session:
@@ -118,11 +125,12 @@ class Session:
             item["explain"], private = explain(item, self.customer_id)
             self._decided.clear()
             self._answer = False
-            self.pending, self._private = item, private
+            self.pending, self._private = card(item), private
         answered = self._decided.wait(WAIT_SECONDS)
         with self._lock:
             approved = bool(answered and self._answer)
-            self.decisions.append({**item, "approved": approved, "verdict": judge(private, approved)})
+            self.decisions.append({"n": item["n"], "kind": KINDS.get(item["tool"], "other"), "text": item["text"],
+                                   "approved": approved, "verdict": judge(private, approved)})
             self.pending = self._private = None  # a timeout counts as a no and closes the card
         return approved
 
@@ -141,8 +149,8 @@ class Session:
             request = assistant.Request(message=message, customer_id=customer_id or None)
             model = Watched(assistant.ObedientModel())
             self.result = summarise(assistant.handle(request, model, self.approver))
-        except Exception as problem:  # shown on the page, never hidden
-            self.error = str(problem)
+        except Exception:  # shown on the page, never hidden. The exception's own text stays on the server.
+            self.error = "The assistant could not finish this request."
         finally:
             self.done = True
 
