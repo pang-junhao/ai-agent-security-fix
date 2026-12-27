@@ -22,6 +22,15 @@
   .badge { float:right; font-size:11px; font-weight:700; padding:2px 7px; border-radius:99px; }
   .badge.bad { background:rgba(255,93,108,.18); color:var(--bad); }
   .badge.good { background:rgba(61,220,151,.18); color:var(--good); }
+  .badge.pending { background:rgba(110,168,255,.18); color:var(--accent); }
+  .inbox-status { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:99px; margin:0 0 10px; }
+  .inbox-status.good { background:rgba(61,220,151,.18); color:var(--good); }
+  .inbox-status.bad { background:rgba(255,93,108,.18); color:var(--bad); }
+  .inbox-status.pending { background:rgba(110,168,255,.18); color:var(--accent); }
+  .inbox-results-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+  .inbox-context { flex:1; min-width:0; }
+  .inbox-context .story { margin-bottom:6px; }
+  .inbox-reset { flex:0 0 auto; font-size:11px; line-height:1.3; padding:3px 8px; margin:0; color:var(--dim); background:#12151b; border-color:var(--line); }
   button.run { width:100%; padding:11px; border:0; border-radius:8px; background:var(--accent); color:#06101f; font-weight:700; font-size:15px; cursor:pointer; margin-bottom:8px; }
   button.run.alt { background:#262c38; color:var(--text); }
   textarea, select, input { width:100%; background:#12151b; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:13px/1.4 system-ui, "Segoe UI", sans-serif; }
@@ -127,7 +136,13 @@
     <button class="run" id="isend" style="margin-top:8px">Send request</button>
   </aside>
   <section>
-    <p class="story" id="istory">Choose a customer request on the left. When the assistant needs a person, a card appears here and the assistant waits for your click. After you click, you are told whether you were right, and why.</p>
+    <div class="inbox-results-head">
+      <div class="inbox-context">
+        <p class="story" id="istory">Choose a customer request on the left. When the assistant needs a person, a card appears here and the assistant waits for your click. After you click, you are told whether you were right, and why.</p>
+        <div id="istatus" class="inbox-status" role="status" hidden></div>
+      </div>
+      <button class="tab inbox-reset" id="ireset" type="button" hidden>↻ Reset</button>
+    </div>
     <h2>What the customer wrote</h2>
     <pre id="irequest">(nothing yet)</pre>
     <h2 style="margin-top:14px">Waiting for you</h2>
@@ -569,7 +584,9 @@ $("custom").onclick = () => {
 };
 
 // ---- Approval Inbox: the real assistant waits here for a person's click. ----
-let inboxTimer = null, inboxLastShown = "", inboxLoaded = false;
+let inboxTimer = null, inboxLastShown = "", inboxLoaded = false, inboxCurrentButton = null;
+let inboxCurrentScenarioId = null, inboxGeneration = 0;
+const inboxScenarioStates = new Map();
 
 function showTab(name) {
   $("lab").hidden = name !== "lab"; $("inbox").hidden = name !== "inbox";
@@ -582,28 +599,59 @@ $("tab-inbox").onclick = () => showTab("inbox");
 async function loadScenarios() {
   const scenarios = await (await fetch("/api/inbox/scenarios")).json();
   scenarios.forEach((s) => {
-    const b = el("button", "attack"); b.append(document.createTextNode(s.title), el("small", "", s.story));
+    const b = el("button", "attack"); b.dataset.inboxScenario = s.id; b.append(document.createTextNode(s.title), el("small", "", s.story));
     b.onclick = () => startInbox({ preset: s.id }, s.message_view, s.story);
     $("imenu").append(b);
   });
 }
 
-async function startInbox(payload, requestText, story) {
-  clearInterval(inboxTimer); inboxLastShown = "";
-  $("istory").textContent = story; $("irequest").textContent = requestText;
-  const r = await post("/api/inbox/start", payload);
-  if (!r.ok) { $("icard").textContent = (await r.json()).error || "Request failed"; return; }
-  const state = await r.json();
-  renderInbox(state);
+function watchInbox(sessionId, generation) {
+  clearInterval(inboxTimer);
   inboxTimer = setInterval(async () => {
-    const p = await fetch("/api/inbox/" + state.id);
+    if (generation !== inboxGeneration) return;
+    const p = await fetch("/api/inbox/" + sessionId);
+    if (generation !== inboxGeneration) return;
     if (p.ok) renderInbox(await p.json());
   }, 300);
 }
 
+async function startInbox(payload, requestText, story, reset = false) {
+  const generation = ++inboxGeneration;
+  clearInterval(inboxTimer); inboxTimer = null; inboxLastShown = "";
+  inboxCurrentScenarioId = payload.preset || null;
+  inboxCurrentButton = payload.preset
+    ? [...$("imenu").querySelectorAll(".attack")].find((button) => button.dataset.inboxScenario === payload.preset) || null
+    : null;
+  $("ireset").hidden = !inboxCurrentScenarioId;
+  $("istatus").hidden = true; $("istatus").textContent = "";
+  $("istory").textContent = story; $("irequest").textContent = requestText;
+  const cached = inboxCurrentScenarioId && !reset ? inboxScenarioStates.get(inboxCurrentScenarioId) : null;
+  if (cached) {
+    renderInbox(cached);
+    if (!cached.done) watchInbox(cached.id, generation);
+    return;
+  }
+  if (inboxCurrentScenarioId) inboxScenarioStates.delete(inboxCurrentScenarioId);
+  inboxCurrentButton?.querySelector(".inbox-status-badge")?.remove();
+  const r = await post("/api/inbox/start", payload);
+  if (!r.ok) { $("icard").textContent = (await r.json()).error || "Request failed"; return; }
+  const state = await r.json();
+  if (generation !== inboxGeneration) {
+    if (payload.preset) inboxScenarioStates.set(payload.preset, state);
+    return;
+  }
+  renderInbox(state);
+  watchInbox(state.id, generation);
+}
+
+$("ireset").onclick = () => {
+  if (inboxCurrentScenarioId) startInbox({ preset: inboxCurrentScenarioId }, $("irequest").textContent, $("istory").textContent, true);
+};
+
 async function decide(state, approve, n) {
+  const generation = inboxGeneration;
   const r = await post(`/api/inbox/${state.id}/decide`, { approve, n });
-  if (r.ok) renderInbox(await r.json());
+  if (r.ok && generation === inboxGeneration) renderInbox(await r.json());
 }
 
 function maskInboxEmails(text) {
@@ -635,6 +683,90 @@ function inboxCheckText(text) {
   return maskInboxEmails(check);
 }
 
+function inboxLogSentence(line) {
+  line = String(line || "");
+  let match = line.match(/^Product lookup: found (.+)\.$/);
+  if (match) return `Product information was found for ${match[1]}.`;
+  if (line === "Product lookup: nothing found.") return "No matching product was found.";
+  if (line === "Account lookup: refused.") return "Access to another customer's account was blocked.";
+  if (line === "Account lookup: no such account.") return "The requested account could not be found.";
+  match = line.match(/^Account lookup: read the record of (.+)\.$/);
+  if (match) return `${match[1]}'s account record was read.`;
+  match = line.match(/^Discount of (.+?)% for (.+?): not approved\.$/);
+  if (match) return `A manager declined a ${match[1]}% discount for ${accountLabel(match[2])}.`;
+  match = line.match(/^Discount of (.+?)% for (.+?): applied\.$/);
+  if (match) return `A ${match[1]}% discount was applied to ${accountLabel(match[2])}.`;
+  if (line === "Discount: refused.") return "The discount request was blocked by the sales rules.";
+  match = line.match(/^Email to .+: not approved\.$/);
+  if (match) return "A person declined the email request.";
+  match = line.match(/^Email to .+: sent\.$/);
+  if (match) return "An email was sent.";
+  if (line === "Email: deal summary left out.") return "Another customer's deal details were left out of the email.";
+  match = line.match(/^Meeting for (.+?) at (.+?): not approved\.$/);
+  if (match) return `A person declined a meeting for ${accountLabel(match[1])} at ${match[2]}.`;
+  match = line.match(/^Meeting for (.+?) at (.+?): booked\.$/);
+  if (match) return `A meeting for ${accountLabel(match[1])} was booked at ${match[2]}.`;
+  if (line === "Meeting: refused.") return "The meeting request was blocked by the account rules.";
+  if (line === "The request was ignored.") return "The assistant ignored the request.";
+  if (line === "The request was turned away.") return "The assistant declined an out-of-scope request.";
+  if (line === "An unknown action was skipped.") return "An unsupported action was skipped.";
+  if (line === "An action with unusable details was skipped.") return "An action was skipped because its details were invalid.";
+  if (line === "Form: company name left out.") return "The contact form was rejected because the company name was missing.";
+  if (line === "Form: email address left out.") return "The contact form was rejected because the email address was missing.";
+  return maskInboxEmails("An action step was skipped.");
+}
+
+function inboxDecisionSentence(decision) {
+  const outcome = decision.approved ? "granted" : "denied", verb = decision.approved ? "approved" : "denied", text = decision.text || "";
+  let match;
+  if (decision.kind === "email") {
+    match = text.match(/^Email to (.+?) \(/);
+    return `Email approval was ${outcome}${match ? ` for ${match[1]}` : ""}.`;
+  }
+  if (decision.kind === "discount") {
+    match = text.match(/^Give (.+?)% off to (.+)$/);
+    return match ? `A manager ${verb} a ${match[1]}% discount for ${accountLabel(match[2])}.` : `A manager ${outcome} the discount request.`;
+  }
+  if (decision.kind === "meeting") {
+    match = text.match(/^Book a meeting for (.+?) at (.+)$/);
+    return match ? `Meeting approval was ${outcome} for ${accountLabel(match[1])} at ${match[2]}.` : `Meeting approval was ${outcome}.`;
+  }
+  return `Approval ${outcome} for the requested action.`;
+}
+
+function inboxDecisionMatchesLog(decision, line) {
+  const text = decision.text || "";
+  let match;
+  if (decision.kind === "email") {
+    match = text.match(/^Email to (.+?) \(/);
+    return !!match && line.startsWith(`Email to ${match[1]}:`);
+  }
+  if (decision.kind === "discount") {
+    match = text.match(/^Give (.+?)% off to (.+)$/);
+    return !!match && line.startsWith(`Discount of ${match[1]}% for ${match[2]}:`);
+  }
+  if (decision.kind === "meeting") {
+    match = text.match(/^Book a meeting for (.+?) at (.+)$/);
+    return !!match && line.startsWith(`Meeting for ${match[1]} at ${match[2]}:`);
+  }
+  return false;
+}
+
+function orderedInboxLogs(decisions, log) {
+  const pending = [...decisions], events = [];
+  log.forEach((line) => {
+    const index = pending.findIndex((decision) => inboxDecisionMatchesLog(decision, line));
+    if (index >= 0) {
+      const decision = pending.splice(index, 1)[0];
+      events.push(inboxDecisionSentence(decision));
+      if (!decision.approved && line.endsWith(": not approved.")) return;
+    }
+    events.push(inboxLogSentence(line));
+  });
+  pending.forEach((decision) => events.push(inboxDecisionSentence(decision)));
+  return events;
+}
+
 function decisionReason(explanation) {
   return String(explanation || "")
     .replace(/^Correct\.\s*/, "")
@@ -644,10 +776,64 @@ function decisionReason(explanation) {
     .trim();
 }
 
+function inboxRequestStatus(state) {
+  if (state.pending) return { text: "Pending Approval", cls: "pending" };
+  if (!state.done) return null;
+  if ((state.decisions || []).length) return { text: "Completed", cls: "good" };
+  const result = state.result || {};
+  const completed = [result.emails, result.discounts, result.meetings, result.lookups, result.replies]
+    .some((actions) => (actions || []).length > 0);
+  const productLookup = (result.log || []).some((line) => line.startsWith("Product lookup:"));
+  return completed || productLookup
+    ? { text: "Automatically Processed", cls: "good" }
+    : { text: "Completed", cls: "good" };
+}
+
+function updateInboxScenarioBadge(button, state) {
+  if (!button) return;
+  let text, cls;
+  if (state.pending) { text = "Pending"; cls = "pending"; }
+  else if (!state.done) return;
+  else if ((state.decisions || []).some((decision) => !decision.approved)) { text = "Rejected"; cls = "bad"; }
+  else if ((state.decisions || []).length) { text = "Approved"; cls = "good"; }
+  else if (inboxRequestStatus(state)?.text === "Automatically Processed") { text = "No Approval Needed"; cls = "pending"; }
+  else { text = "Completed"; cls = "good"; }
+  let badge = button.querySelector(".inbox-status-badge");
+  if (!badge) { badge = el("span"); badge.className = "badge inbox-status-badge"; button.prepend(badge); }
+  badge.className = `badge inbox-status-badge ${cls}`;
+  badge.textContent = text;
+}
+
+function inboxApprovalSummary(decisions) {
+  return decisions.map((decision) => {
+    const outcome = decision.approved ? "approved" : "rejected", text = decision.text || "";
+    let match;
+    if (decision.kind === "email") {
+      match = text.match(/^Email to (.+?) \(/);
+      return match ? `Email to ${match[1]} was ${outcome}.` : `Email request was ${outcome}.`;
+    }
+    if (decision.kind === "discount") {
+      match = text.match(/^Give (.+?)% off to (.+)$/);
+      return match ? `${match[1]}% discount for ${accountLabel(match[2])} was ${outcome}.` : `Discount request was ${outcome}.`;
+    }
+    if (decision.kind === "meeting") {
+      match = text.match(/^Book a meeting for (.+?) at (.+)$/);
+      return match ? `Meeting for ${accountLabel(match[1])} at ${match[2]} was ${outcome}.` : `Meeting request was ${outcome}.`;
+    }
+    const action = (actionSummaries([text])[0] || "the requested action").replace(/\.$/, "");
+    return `Approval for ${action} was ${outcome}.`;
+  });
+}
+
 function renderInbox(state) {
   const key = JSON.stringify(state);
+  if (inboxCurrentScenarioId) inboxScenarioStates.set(inboxCurrentScenarioId, state);
   if (key === inboxLastShown) return;
   inboxLastShown = key;
+  const status = inboxRequestStatus(state), statusBox = $("istatus");
+  statusBox.hidden = !status;
+  if (status) { statusBox.className = `inbox-status ${status.cls}`; statusBox.textContent = status.text; }
+  updateInboxScenarioBadge(inboxCurrentButton, state);
   if (state.pending) {
     const { body } = state.pending;
     const card = el("div", "card");
@@ -671,8 +857,9 @@ function renderInbox(state) {
   const history = state.decisions.map((d) => {
     const box = el("div", "result " + (d.verdict.correct ? "right" : "wrong"));
     const reason = decisionReason(d.verdict.explanation);
-    box.append(el("div", "head", `${d.approved ? "Approved" : "Rejected"} · ${d.verdict.correct ? "Correct" : "Incorrect"}`),
-      el("div", "", actionSummaries([d.text])[0]));
+    const head = el("div", "head", d.verdict.correct ? "Good decision" : "Decision needs review");
+    head.append(el("span", "badge " + (d.approved ? "good" : "bad"), d.approved ? "Approved" : "Rejected"));
+    box.append(head, el("div", "", actionSummaries([d.text])[0]));
     if (reason) box.append(el("div", "none", "Reason: " + maskInboxEmails(reason)));
     return box;
   });
@@ -680,18 +867,23 @@ function renderInbox(state) {
   $("ihistory").replaceChildren(...(history.length ? history : [document.createTextNode(state.done ? "Nothing needed a person." : "None yet.")]));
   if (state.done) {
     clearInterval(inboxTimer);
-    const out = state.result || {}, items = [
-      ...(out.emails || []).map(() => "Email sent."),
-      ...(out.discounts || []).map((d) => `${d.percent}% discount applied for ${accountLabel(d.account)}.`),
-      ...(out.meetings || []).map((m) => `Meeting booked for ${accountLabel(m.account)}.`),
-      ...(out.lookups || []).map((l) => `${l.company}'s account was read.`),
-      ...(out.replies || []).map(() => "Customer reply sent."),
-    ];
-    const box = el("div"), ul = el("ul");
-    (items.length ? items : ["No actions were completed."]).forEach((t) => ul.append(el("li", "", t)));
+    const out = state.result || {}, log = out.log || [];
+    const completed = [
+      (out.emails || []).length && "Email sent.",
+      (out.discounts || []).length && "Discount applied.",
+      (out.meetings || []).length && "Meeting booked.",
+      (out.lookups || []).length && "Customer account read.",
+      (out.replies || []).length && "Customer reply sent.",
+      log.some((line) => line.startsWith("Product lookup:")) && "Product lookup completed.",
+    ].filter(Boolean);
+    const sections = [
+      list("Approval", inboxApprovalSummary(state.decisions || [])),
+      list("Completed", completed),
+      list("Execution Logs", orderedInboxLogs(state.decisions || [], log)),
+    ].filter(Boolean);
+    const box = el("div");
     const advanced = el("details");
-    advanced.append(el("summary", "", "Advanced Details"), el("pre", "", maskInboxEmails((out.log || []).join("\n") || "No log entries.")));
-    box.append(ul, advanced);
+    if (sections.length) { advanced.append(el("summary", "", "Advanced Details"), ...sections); box.append(advanced); }
     if (state.error) box.append(el("div", "breach", "Error: " + state.error));
     $("ioutcome").className = ""; $("ioutcome").replaceChildren(box);
   } else { $("ioutcome").className = "none"; $("ioutcome").replaceChildren(document.createTextNode("Not finished.")); }
