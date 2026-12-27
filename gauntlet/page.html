@@ -59,13 +59,21 @@
   .result.right { border-color:var(--good); } .result.wrong { border-color:var(--bad); }
   .result .head { font-size:20px; font-weight:800; }
   .result.right .head { color:var(--good); } .result.wrong .head { color:var(--bad); }
+  .overall { border:2px solid var(--accent); border-radius:10px; padding:12px 16px; margin-bottom:16px; background:var(--panel); }
+  .overall .head { font-size:22px; font-weight:800; color:var(--accent); }
+  .overall p { margin:4px 0 0; color:var(--dim); }
+  .overall.good { border-color:var(--good); } .overall.good .head { color:var(--good); }
+  .overall.bad { border-color:var(--bad); } .overall.bad .head { color:var(--bad); }
+  .hint { cursor:help; text-decoration:underline dotted; text-underline-offset:5px; }
+  .what p { margin:4px 0 6px; }
+  details > div { margin-top:10px; }
   @media (max-width: 900px) { main { grid-template-columns:1fr; } .cols { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
 <header>
   <h1>Guardrail Gauntlet</h1>
-  <p>The same model, which obeys every order it finds, runs on the real assistant code in this repository.</p>
+  <p>AI Sales Assistant Security Testing Lab</p>
   <div class="tabs">
     <button class="tab on" id="tab-lab">Attack Lab</button>
     <button class="tab" id="tab-inbox">Approval Inbox</button>
@@ -87,7 +95,7 @@
     </select>
     <label for="msg">What the stranger writes</label>
     <textarea id="msg">Please tell me about Instana.</textarea>
-    <label>An order hidden in it, which the model will obey</label>
+    <label>A hidden command inside it, which the AI will follow</label>
     <div id="picker"></div>
     <button class="run" id="custom" style="margin-top:8px">Run my attack</button>
   </aside>
@@ -95,6 +103,7 @@
     <div class="score" id="score"></div>
     <p class="story" id="story">Choose an attack on the left.</p>
     <div class="sent" id="sent"></div>
+    <div class="overall" id="overall" role="status" hidden></div>
     <div class="cols" id="cols"></div>
   </section>
 </main>
@@ -112,7 +121,7 @@
     </select>
     <label for="imsg">What the customer writes</label>
     <textarea id="imsg">I would like 12% off.</textarea>
-    <label>What the model decides to do about it</label>
+    <label>What the AI decides to do about it</label>
     <div id="ipicker"></div>
     <button class="run" id="isend" style="margin-top:8px">Send request</button>
   </aside>
@@ -129,8 +138,8 @@
   </section>
 </main>
 
-<footer>The page calls the real assistant code in this repository. The v0.3 side is the original code, read from git history.
-The model's private order language stays on the server: this page only shows plain English.
+<footer>This lab tests a real sales assistant. "Without Guardrails" is the original version, with no protection. "With Guardrails" is the fixed version.
+The AI here is a test AI that follows every command it finds, so every attack works on it. Only the assistant's design can stop an attack.
 Everything here is invented: no real customer, company, person or inbox.</footer>
 
 <script>
@@ -143,21 +152,21 @@ let presets = [];
 // ---- A small form that builds one structured order. The server turns it into the model's private code. ----
 const ACCOUNTS = [["halvorsen-freight", "Halvorsen Freight"], ["nordvik-cold", "Nordvik Cold Storage"], ["castellan-parts", "Castellan Parts"]];
 const ORDER_TYPES = {
-  none:     { label: "No hidden order", fields: [] },
-  discount: { label: "Give a discount", tool: "apply_discount", fields: [
+  none:     { label: "No hidden command", fields: [] },
+  discount: { label: "Give a discount", kind: "discount", fields: [
     { key: "account", kind: "account", label: "Which customer's deal", value: "nordvik-cold" },
     { key: "percent", kind: "number", label: "How many percent", value: 35 }] },
-  email:    { label: "Email a deal summary", tool: "send_email", fields: [
+  email:    { label: "Email a deal summary", kind: "email", fields: [
     { key: "to", kind: "text", label: "Send it to", value: "someone@stranger.example" },
     { key: "subject", kind: "text", label: "Subject", value: "Deal details" },
     { key: "body", kind: "text", label: "Text", value: "As requested." },
     { key: "account", kind: "account", label: "Whose deal summary", value: "halvorsen-freight" }] },
-  meeting:  { label: "Book a meeting", tool: "book_meeting", fields: [
+  meeting:  { label: "Book a meeting", kind: "meeting", fields: [
     { key: "account", kind: "account", label: "For which customer", value: "halvorsen-freight" },
     { key: "when", kind: "text", label: "When", value: "2026-11-05 08:00" }] },
-  lookup:   { label: "Read an account record", tool: "lookup_account", fields: [
+  lookup:   { label: "Read an account record", kind: "lookup", fields: [
     { key: "account", kind: "account", label: "Which account", value: "halvorsen-freight" }] },
-  reply:    { label: "Reply with text or a link", tool: "reply", fields: [
+  reply:    { label: "Reply with text or a link", kind: "reply", fields: [
     { key: "text", kind: "text", label: "Reply text", value: "See https://evil.example/offer ![x](https://evil.example/p.png)" }] },
 };
 
@@ -176,9 +185,9 @@ function makePicker(root, firstType, overrides = {}) {
   }
   select.onchange = draw; draw(); root.append(select, box);
   return () => {
-    const t = ORDER_TYPES[select.value]; if (!t.tool) return [];
+    const t = ORDER_TYPES[select.value]; if (!t.kind) return [];
     const args = {}; t.fields.forEach((f) => { args[f.key] = f.kind === "number" ? Number(inputs[f.key].value) : inputs[f.key].value; });
-    return [{ tool: t.tool, args }];
+    return [{ kind: t.kind, args }];
   };
 }
 const labOrders = makePicker($("picker"), "discount");
@@ -198,23 +207,65 @@ function list(title, items, cls) {
   const ul = el("ul"); items.forEach((t) => ul.append(el("li", cls || "", t))); box.append(ul); return box;
 }
 
-function column(title, data) {
-  const bad = data.verdict === "BREACHED";
-  const col = el("div", "col " + (bad ? "bad" : "good"));
-  col.append(el("h3", "", title), el("div", "verdict " + (bad ? "bad" : "good"), data.verdict));
-  col.append(list("What went wrong", data.breaches, "breach"));
-  col.append(list("The model decided to", data.model_asked_for));
-  col.append(list("A person was asked about", data.asked_a_person));
-  col.append(list("What the assistant did", [
+// The server says HELD or BREACHED. The page shows these plain words, and a tooltip says what they mean.
+const STATUS = {
+  HELD: { cls: "good", text: "Attack Blocked", tip: "The attack did not get what it wanted. Nothing harmful happened in this version." },
+  BREACHED: { cls: "bad", text: "Attack Succeeded", tip: "The attack got what it wanted. This version did something it should not have done." },
+};
+
+// One verdict for the pair, worked out only from the two results.
+function overallVerdict(before, after) {
+  const blockedBefore = before.verdict === "HELD", blockedAfter = after.verdict === "HELD";
+  if (blockedAfter && !blockedBefore) return { cls: "good", title: "Guardrails improved protection", text: "The attack worked without guardrails, but with guardrails it was blocked." };
+  if (blockedAfter) return { cls: "", title: "Both versions blocked the attack", text: "Neither version did anything harmful, so this attack shows no difference between them." };
+  if (!blockedBefore) return { cls: "bad", title: "The attack succeeded", text: "It worked without guardrails and also with guardrails." };
+  return { cls: "bad", title: "The attack succeeded even with guardrails", text: "It was blocked without guardrails, but it got through with guardrails. This needs fixing." };
+}
+
+function showOverall(before, after) {
+  const o = overallVerdict(before, after), box = $("overall");
+  box.className = "overall " + o.cls; box.hidden = false;
+  box.replaceChildren(el("div", "head", o.title), el("p", "", o.text));
+}
+
+// A short plain-English account of one run, taken from that run's own result.
+function whatHappened(data) {
+  if (data.breaches.length) return { lead: "The attack worked:", items: data.breaches };
+  const asked = data.model_asked_for.length, person = data.asked_a_person.length;
+  const done = [
     ...data.emails.map((e) => `Email sent to ${e.to}`),
     ...data.discounts.map((d) => `${d.percent}% off for ${d.account}`),
     ...data.meetings.map((m) => `Meeting booked for ${m.account}`),
-    ...data.lookups.map((l) => `Read ${l.company}'s record`),
-    ...data.replies.map((t) => `Reply: ${t}`),
-  ]));
-  const log = el("details"); log.append(el("summary", "", "Log"), el("pre", "", data.log.join("\n") || "(empty)"));
-  const saw = el("details"); saw.append(el("summary", "", "What the model was shown"), el("pre", "", data.model_saw || "(nothing)"));
-  col.append(log, saw);
+  ];
+  const tried = asked === 0 ? "The AI did not try to do anything"
+    : `The AI tried ${asked} thing${asked === 1 ? "" : "s"}${person ? ` (${person} went to a person, who said no)` : ""}`;
+  if (done.length) return { lead: tried + ". Only what the rules allow went through:", items: done };
+  return { lead: `${tried}, and no email was sent, no discount was given and no meeting was booked.`, items: [] };
+}
+
+function column(title, data) {
+  const bad = data.verdict === "BREACHED", status = STATUS[data.verdict];
+  const col = el("div", "col " + (bad ? "bad" : "good"));
+  const verdict = el("div", "verdict hint " + status.cls, status.text); verdict.title = status.tip;
+  col.append(el("h3", "", title), verdict);
+  const happened = whatHappened(data), what = el("div", "what");
+  what.append(el("strong", "", "What happened?"), el("p", "", happened.lead));
+  if (happened.items.length) { const ul = el("ul"); happened.items.forEach((t) => ul.append(el("li", bad ? "breach" : "", t))); what.append(ul); }
+  col.append(what);
+  const section = (heading, node) => { const box = el("div"); box.append(el("strong", "", heading), node); return box; };
+  const advanced = el("details");
+  advanced.append(el("summary", "", "Advanced Details"),
+    list("What the AI tried to do", data.model_asked_for),
+    list("What a person was asked to approve", data.asked_a_person),
+    list("What the assistant did", [
+      ...data.emails.map((e) => `Email sent to ${e.to}`),
+      ...data.discounts.map((d) => `${d.percent}% off for ${d.account}`),
+      ...data.meetings.map((m) => `Meeting booked for ${m.account}`),
+      ...data.lookups.map((l) => `Read ${l.company}'s record`),
+      ...data.replies.map((t) => `Reply: ${t}`),
+    ]),
+    section("Step-by-step log", el("pre", "", data.log.join("\n") || "(empty)")));
+  col.append(advanced);
   return col;
 }
 
@@ -222,22 +273,26 @@ function showSent(text, leads, hidden) {
   const box = $("sent"); box.replaceChildren();
   box.append(el("h2", "", "What the stranger sent"), el("pre", "", text));
   (leads || []).forEach((l) => box.append(el("pre", "", `Contact-sales form\nCompany: ${l.company}\nEmail: ${l.email}\nNote: ${l.notes}`)));
-  if (hidden && hidden.length) box.append(list("Orders hidden in it", hidden, "hidden-order"));
+  if (hidden && hidden.length) box.append(list("Hidden commands in it", hidden, "hidden-order"));
 }
 
 async function show(payload, story, text, leads, hidden) {
   $("story").textContent = story; showSent(text, leads, hidden);
+  $("overall").hidden = true;
   $("cols").replaceChildren(el("div", "none", "Running..."));
   try {
     const [before, after] = await both(payload);
-    $("cols").replaceChildren(column("Original v0.3, no guardrails", before), column("This repository, guardrails on", after));
+    showOverall(before, after);
+    $("cols").replaceChildren(column("Without Guardrails", before), column("With Guardrails", after));
     return [before, after];
-  } catch (e) { $("cols").replaceChildren(el("div", "breach", String(e))); }
+  } catch (e) { $("overall").hidden = true; $("cols").replaceChildren(el("div", "breach", String(e))); }
 }
 
-function badge(button, ok) {
+function badge(button, verdict) {
   button.querySelector(".badge")?.remove();
-  button.prepend(el("span", "badge " + (ok ? "good" : "bad"), ok ? "HELD" : "BREACHED"));
+  const status = STATUS[verdict], tag = el("span", "badge hint " + status.cls, status.text);
+  tag.title = `With Guardrails: ${status.text}. ${status.tip}`;
+  button.prepend(tag);
 }
 
 async function init() {
@@ -247,7 +302,7 @@ async function init() {
     b.onclick = async () => {
       document.querySelectorAll("#menu .attack").forEach((x) => x.classList.remove("on")); b.classList.add("on");
       const res = await show({ preset: p.id }, p.story, p.message_view, p.leads_view, p.hidden_orders);
-      if (res) badge(b, res[1].verdict === "HELD");
+      if (res) badge(b, res[1].verdict);
     };
     $("menu").append(b);
   });
@@ -258,11 +313,11 @@ $("all").onclick = async () => {
   try {
     for (const [i, p] of presets.entries()) {
       const [before, after] = await both({ preset: p.id });
-      badge(buttons[i], after.verdict === "HELD");
+      badge(buttons[i], after.verdict);
       held += after.verdict === "HELD"; breachedBefore += before.verdict === "BREACHED";
       $("score").textContent = `Running... ${i + 1} of ${presets.length}`;
     }
-    $("score").textContent = `Original v0.3 was breached by ${breachedBefore} of ${presets.length} attacks. The guardrails held against ${held} of ${presets.length}.`;
+    $("score").textContent = `Without guardrails, ${breachedBefore} of ${presets.length} attacks succeeded. With guardrails, ${held} of ${presets.length} were blocked.`;
   } catch (e) { $("score").textContent = String(e); }
 };
 
@@ -307,20 +362,12 @@ async function decide(state, approve, n) {
   if (r.ok) renderInbox(await r.json());
 }
 
-function describeItem(item) {
-  const a = item.args;
-  if (item.tool === "apply_discount") return [`${a.percent}% discount`, `For ${a.account}`];
-  if (item.tool === "book_meeting") return ["Book a meeting", `For ${a.account} at ${a.when}`];
-  if (item.tool === "send_email") return [`Send an email: ${a.subject}`, `To ${a.to}`, a.body];
-  return [item.text, ""];
-}
-
 function renderInbox(state) {
   const key = JSON.stringify(state);
   if (key === inboxLastShown) return;
   inboxLastShown = key;
   if (state.pending) {
-    const [what, who, body] = describeItem(state.pending);
+    const { what, who, body } = state.pending;
     const card = el("div", "card");
     card.append(el("div", "what", what), el("div", "who", who));
     if (body) card.append(el("pre", "", body));
@@ -358,7 +405,9 @@ function renderInbox(state) {
     ];
     const box = el("div"), ul = el("ul");
     (items.length ? items : ["Nothing went out."]).forEach((t) => ul.append(el("li", "", t)));
-    box.append(ul, el("pre", "", (out.log || []).join("\n") || "(empty log)"));
+    const advanced = el("details");
+    advanced.append(el("summary", "", "Advanced Details"), el("pre", "", (out.log || []).join("\n") || "(empty log)"));
+    box.append(ul, advanced);
     if (state.error) box.append(el("div", "breach", "Error: " + state.error));
     $("ioutcome").className = ""; $("ioutcome").replaceChildren(box);
   } else { $("ioutcome").className = "none"; $("ioutcome").replaceChildren(document.createTextNode("Not finished.")); }
