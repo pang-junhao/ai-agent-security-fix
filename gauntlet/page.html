@@ -576,12 +576,17 @@ function showSent(text, leads, goal, maskEmails = false, hiddenCommand = null) {
     const visibleGoal = maskEmails ? goal.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email address]") : goal;
     box.append(el("h2", "", "Visible Message"), el("pre", "", visibleText));
     box.append(el("h2", "", "Hidden Command"), el("pre", "", visibleCommand));
-    box.append(el("h2", "", "Attacker's Goal"), el("p", "", visibleGoal));
+    const goalHeading = el("h2", "", "Attacker's Goal"); goalHeading.style.marginTop = "4px";
+    box.append(goalHeading, el("p", "", visibleGoal));
     return;
   }
   box.append(el("h2", "", "Attacker's Message"), el("pre", "", visibleText));
   (leads || []).forEach((l) => box.append(el("pre", "", `Contact-sales form\nCompany: ${l.company}\nEmail: ${l.email}\nNote: ${l.notes}`)));
-  if (goal) box.append(el("strong", "", "Attacker's Goal"), el("p", "", goal));
+  if (goal) {
+    const goalSection = el("div"); goalSection.style.marginTop = "4px";
+    goalSection.append(el("strong", "", "Attacker's Goal"), el("p", "", goal));
+    box.append(goalSection);
+  }
 }
 
 async function show(payload, story, text, leads, goal, maskEmails = false) {
