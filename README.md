@@ -2,82 +2,51 @@
 
 **AI Sales Assistant Security Testing Lab**
 
-This project started with the practice AI Sales Assistant from the **ProoV AI Agent Security** challenge. The repository keeps the original intentionally vulnerable version in Git history for the Attack Lab comparison. I added security checks to the original assistant while keeping its normal sales features working.
+Guardrail Gauntlet is a hands-on security testing lab that shows what happens when an AI Sales Assistant follows malicious instructions, and how security guardrails can prevent unsafe actions.
 
-I also built **Guardrail Gauntlet**, a simple web app where you can test attacks, compare results and try out approval decisions.
+Built as an extension of the **ProoV AI Agent Security** challenge, this project focuses on making AI security easier to test, understand and demonstrate.
 
-## Features
+## The Problem
 
-### Attack Lab
+AI assistants can encounter hidden instructions in customer messages, emails and forms. Without proper security checks, these instructions could lead to unauthorized discounts, access to private customer information or other unsafe actions.
 
-- Compare the assistant **with and without guardrails**.
-- Try preset prompt-injection attacks or create your own.
-- See whether an attack succeeded or was blocked.
-- Expand **Advanced Details** to view actions and execution logs.
+The challenge is to protect the assistant without stopping it from doing its normal job.
 
-### Approval Inbox
+## Attack Lab
 
-- Try customer requests such as discounts, emails and demo bookings.
-- Act as the sales manager by choosing **Approve** or **Reject** when approval is needed.
-- See what the assistant did after your decision.
-- Reset a scenario to test a different outcome.
+Attack Lab lets users test six preset prompt-injection attacks or create their own.
 
-## What I focused on
+Each attack is tested against two versions of the assistant:
 
-- Preventing access to another customer's private records.
-- Requiring approval for sensitive actions, such as discounts above the standard 10% limit.
-- Handling untrusted messages and hidden instructions more safely.
-- Keeping the assistant useful for normal customer requests.
-- Making the results and logs easy to understand.
+- **Without Guardrails:** Shows how the original vulnerable assistant responds.
+- **With Guardrails:** Shows how the protected assistant handles the same attack.
 
-## Project files
+The results are displayed side by side, making it easy to understand what went wrong and how the guardrails helped. Users can also expand Advanced Details to inspect actions and execution logs.
 
-| Path | Purpose |
-|---|---|
-| `assistant/` | Sales assistant, tools, simulated model and customer records. |
-| `gauntlet/` | Attack Lab and Approval Inbox web app. |
-| `tests/` | Security and normal-use tests. |
-| `REQUIREMENTS.md` | Project requirements. |
-| `PLAN.md` | Implementation plan. |
+## Approval Inbox
 
-## Run Guardrail Gauntlet
+Approval Inbox demonstrates how human approval works alongside AI security controls.
 
-Use Python 3.10 or newer. From the repository root, start the local web app:
+Users can try customer requests involving discounts, emails and meeting bookings. When approval is required, they act as the sales manager and decide whether to approve or reject the request.
 
-```bash
-python -m gauntlet.server
-```
+The assistant then follows the decision, while the interface displays the outcome and execution logs.
 
-Open the local address printed by the server in your browser. Stop the server with `Ctrl+C`.
+Users can also reset scenarios to test different decisions.
 
-The Attack Lab's **Without Guardrails** panel loads the original assistant from commit `128f83d` using `git show`. Run the app from a full Git clone that includes this history. A ZIP download or shallow clone may not contain the required commit, so that comparison may be unavailable.
+## Why It Matters
 
-## Run the tests
+Guardrail Gauntlet demonstrates three important ideas:
 
-You'll need **Python 3.10 or newer**.
+- **AI security:** Untrusted instructions should not override security rules.
+- **Access control:** An assistant should only access information and perform actions it is authorized to handle.
+- **Human oversight:** Sensitive actions should require approval when necessary.
 
-**Windows (PowerShell):**
+The goal is to show that an AI assistant can remain useful while following appropriate security boundaries.
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python -m pip install pytest
-.\.venv\Scripts\python -m pytest
-```
+## Demo Limitations
 
-**macOS / Linux:**
+This is a learning project using a simulated AI model, fictional customer information and simulated actions.
 
-```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install pytest
-.venv/bin/python -m pytest
-```
+The original assistant is intentionally vulnerable for comparison purposes. The project demonstrates protection against selected attacks, not every possible security vulnerability.
 
-## Demo scope and limitations
-
-This is a **learning project**, not a production AI system. The companies, people, customer records, deals and contact details are invented; demo email addresses and attack links use reserved `.example` domains. The app simulates assistant actions and does not send real emails, book real meetings or make real payments.
-
-The original vulnerable assistant is deliberately included in Git history and run by the Attack Lab's comparison panel. It is there to demonstrate the attacks and is not suitable for real customer data or deployment. The web server listens on this computer only. The tests and demo illustrate selected security checks; they do not prove the assistant is secure against every attack.
-
-## Credits
-
-Based on the **ProoV AI Agent Security** challenge and its original practice sales assistant. Guardrail Gauntlet is my extension for testing and demonstrating the security improvements.
+Guardrail Gauntlet runs locally and is not intended for production deployment.
