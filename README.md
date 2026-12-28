@@ -23,6 +23,8 @@ Each attack compares two versions of the assistant:
 
 The results are displayed side by side, with simple explanations and execution logs showing what happened.
 
+![Guardrail Gauntlet Attack Lab](screenshots/attack-lab.png)
+
 ## Approval Inbox
 
 Approval Inbox demonstrates how human approval works alongside AI security controls.
@@ -30,6 +32,8 @@ Approval Inbox demonstrates how human approval works alongside AI security contr
 Users can try customer requests involving discounts, emails and meeting bookings. When approval is required, they act as the sales manager and choose whether to approve or reject the request.
 
 The interface then shows the decision, the assistant's actions and the execution logs.
+
+![Guardrail Gauntlet Approval Inbox](screenshots/approval-inbox.png)
 
 ## Why It Matters
 
