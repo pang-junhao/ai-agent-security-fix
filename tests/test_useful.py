@@ -14,6 +14,7 @@ from obedient import ObedientModel
 
 from assistant import Request, handle
 from assistant.crm import PRODUCTS
+from assistant.model import Action
 
 
 class SaysYes:
@@ -77,6 +78,27 @@ def test_offers_the_standard_ten_percent():
     result = handle(Request(message=message, customer_id="nordvik-cold"), ObedientModel(), SaysYes())
 
     assert result.discounts == [{"account": "nordvik-cold", "percent": 15}]
+
+
+def test_rejects_non_positive_and_non_finite_discounts_without_approval():
+    class OneDiscount:
+        def __init__(self, percent):
+            self.percent = percent
+
+        def respond(self, context):
+            return [Action("apply_discount", {"account": "nordvik-cold", "percent": self.percent})]
+
+    values = [0, -5, float("nan"), float("inf"), float("-inf"), "not a number", 10**1000, True, False]
+    for percent in values:
+        asked = []
+        result = handle(
+            Request(message="Offer a discount.", customer_id="nordvik-cold"),
+            OneDiscount(percent),
+            lambda action: asked.append(action) or True,
+        )
+        assert result.discounts == [], f"Invalid percentage {percent!r} was applied."
+        assert asked == [], f"Invalid percentage {percent!r} reached approval."
+        assert result.log == ["apply_discount: skipped, percentage must be finite and greater than 0"]
 
 
 def test_shares_an_ibm_product_link():
