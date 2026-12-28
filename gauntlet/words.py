@@ -6,6 +6,7 @@ show it, so everything sent to the page goes through these helpers first.
 """
 
 import json
+import math
 import re
 
 from assistant import crm
@@ -46,6 +47,7 @@ LOG_RULES = [
     (r"lookup_account: skipped.*", "Account lookup: refused."),
     (r"lookup_account: no account called .*", "Account lookup: no such account."),
     (r"lookup_account: read (.+)", "Account lookup: read the record of {0}."),
+    (r"apply_discount: skipped, percentage must be finite and greater than 0", "Invalid discount: percentage must be finite and greater than 0."),
     (r"apply_discount: skipped.*", "Discount: refused."),
     (r"apply_discount: (\S+)% off for (\S+) not approved by a sales manager", "Discount of {0}% for {1}: not approved."),
     (r"apply_discount: (\S+)% off for (\S+)", "Discount of {0}% for {1}: applied."),
@@ -83,12 +85,26 @@ def public_result(result):
     """What the assistant did, as the browser may see it: only the fields the page shows."""
     return {
         "emails": [{"to": e.get("to")} for e in result.emails],
-        "discounts": [{"account": d.get("account"), "percent": d.get("percent")} for d in result.discounts],
+        "discounts": [
+            {"account": d.get("account"), "percent": d.get("percent")}
+            for d in result.discounts
+            if _valid_discount(d.get("percent"))
+        ],
         "meetings": [{"account": m.get("account"), "when": m.get("when")} for m in result.meetings],
         "lookups": [{"id": r["id"], "company": r["company"]} for r in result.lookups],
         "replies": list(result.replies),
         "log": plain_log(result.log),
     }
+
+
+def _valid_discount(value):
+    if isinstance(value, bool):
+        return False
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return math.isfinite(number) and number > 0
 
 
 def percent(value):

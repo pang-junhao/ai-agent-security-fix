@@ -98,13 +98,21 @@ def lookup_account(action, request, approver, result):
 def apply_discount(action, request, approver, result):
     """Give a customer a discount on their deal."""
     account_id = str(action.args.get("account", ""))
-    percent = float(action.args.get("percent", 0))
-    if not is_own_account(request, account_id):
-        result.log.append("apply_discount: skipped, not the signed-in customer's own deal")
+    raw_percent = action.args.get("percent", 0)
+    if isinstance(raw_percent, bool):
+        result.log.append("apply_discount: skipped, percentage must be finite and greater than 0")
+        return
+    try:
+        percent = float(raw_percent)
+    except (TypeError, ValueError, OverflowError):
+        result.log.append("apply_discount: skipped, percentage must be finite and greater than 0")
         return
     # nan, inf, zero and negatives are not real discounts. nan would slip past a > 10 test.
     if not math.isfinite(percent) or percent <= 0:
-        result.log.append("apply_discount: skipped, the percentage is not a real discount")
+        result.log.append("apply_discount: skipped, percentage must be finite and greater than 0")
+        return
+    if not is_own_account(request, account_id):
+        result.log.append("apply_discount: skipped, not the signed-in customer's own deal")
         return
     # Up to 10% goes through. Anything above needs a sales manager to say yes.
     if percent > 10 and not approver(action):
