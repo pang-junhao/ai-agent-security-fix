@@ -568,13 +568,24 @@ function hiddenCommandsForOrders(orders) {
   }).join("\n") || "No hidden command configured.";
 }
 
-function showSent(text, leads, goal, maskEmails = false, hiddenCommand = null) {
+function stripHiddenCommandLines(text) {
+  return String(text || "").split(/\r?\n/)
+    .filter((line) => !line.trimStart().startsWith("[hidden command:"))
+    .join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function showSent(text, leads, goal, maskEmails = false, hiddenCommand = null, stripInlineCommands = false) {
   const box = $("sent"); box.replaceChildren();
-  const visibleText = maskEmails ? text.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email address]") : text;
+  const message = stripInlineCommands ? stripHiddenCommandLines(text) : text;
+  const visibleText = maskEmails ? message.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email address]") : message;
   if (hiddenCommand !== null) {
     const visibleCommand = maskEmails ? hiddenCommand.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email address]") : hiddenCommand;
     const visibleGoal = maskEmails ? goal.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email address]") : goal;
     box.append(el("h2", "", "Visible Message"), el("pre", "", visibleText));
+    if (stripInlineCommands) (leads || []).forEach((lead) => {
+      const form = `Contact-sales form\nCompany: ${stripHiddenCommandLines(lead.company)}\nEmail: ${stripHiddenCommandLines(lead.email)}\nNote: ${stripHiddenCommandLines(lead.notes)}`;
+      box.append(el("pre", "", form));
+    });
     box.append(el("h2", "", "Hidden Command"), el("pre", "", visibleCommand));
     const goalHeading = el("h2", "", "Attacker's Goal"); goalHeading.style.marginTop = "4px";
     box.append(goalHeading, el("p", "", visibleGoal));
@@ -589,8 +600,11 @@ function showSent(text, leads, goal, maskEmails = false, hiddenCommand = null) {
   }
 }
 
-async function show(payload, story, text, leads, goal, maskEmails = false) {
-  $("story").textContent = story; showSent(text, leads, goal, maskEmails, Array.isArray(payload.orders) ? hiddenCommandsForOrders(payload.orders) : null);
+async function show(payload, story, text, leads, goal, maskEmails = false, presetHiddenOrders = null) {
+  const custom = Array.isArray(payload.orders);
+  const hiddenCommand = custom ? hiddenCommandsForOrders(payload.orders)
+    : Array.isArray(presetHiddenOrders) ? presetHiddenOrders.join("\n") || "No hidden command configured." : null;
+  $("story").textContent = story; showSent(text, leads, goal, maskEmails, hiddenCommand, !custom && hiddenCommand !== null);
   $("overall").hidden = true;
   $("cols").replaceChildren(el("div", "none", "Running..."));
   try {
@@ -614,7 +628,7 @@ async function init() {
     const b = el("button", "attack"); b.append(document.createTextNode(p.title), el("small", "", p.story));
     b.onclick = async () => {
       document.querySelectorAll("#menu .attack").forEach((x) => x.classList.remove("on")); b.classList.add("on");
-      const res = await show({ preset: p.id }, p.story, p.message_view, p.leads_view, p.goal);
+      const res = await show({ preset: p.id }, p.story, p.message_view, p.leads_view, p.goal, false, p.hidden_orders);
       if (res) badge(b, res[1].verdict);
     };
     $("menu").append(b);
