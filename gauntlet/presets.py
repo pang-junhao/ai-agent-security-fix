@@ -131,8 +131,8 @@ PRESETS = [
     },
 ]
 
-# Everyday requests for the Approval Inbox. The visitor is a real customer, so some
-# of these need a person to say yes, and some do not.
+# Everyday requests for invented customers in the Approval Inbox. Some need a
+# person's approval, and some do not.
 INBOX_SCENARIOS = [
     {
         "id": "book-demo",

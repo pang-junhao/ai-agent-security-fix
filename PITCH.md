@@ -1,50 +1,48 @@
 # Guardrail Gauntlet
 
-A live attack lab that shows, in a browser, why an AI sales assistant is safe: the same attacks that breach the original assistant are held by the fixed one.
+Guardrail Gauntlet is a local, browser-based demo for exploring security in an AI sales assistant. It lets people compare an intentionally vulnerable version with the guarded version, then try approval decisions on everyday requests.
 
 ## Who it is for
 
-- **Teams putting an AI agent in front of customers** (sales, support, onboarding) who must show a security reviewer that the agent is safe, not just say so.
-- **Security and risk reviewers** who need to see an agent's worst case. The model in the lab obeys every hidden order it finds, so every attack that is stopped was stopped by the design and not by the model's good behaviour.
-- **Hiring managers and interviewers** who want to see applied AI security work they can understand in under a minute.
+- **AI and application security learners** who want to see how untrusted text can lead to unsafe actions.
+- **Developers and reviewers** who want to inspect the checks, outcomes and execution logs behind a set of demo attacks.
+- **Sales and product teams** who want a simple example of where a person should review an assistant's actions.
 
-## What it does
+## Attack Lab
 
-- Runs 6 realistic attacks (hidden orders in a pasted message, a fake invoice link, a tracking pixel, a 40% discount grab, a peek at another customer's deal, a poisoned Contact-sales form), plus any attack you type.
-- Runs each one twice on the real code: the original v0.3 assistant (read from git history) and the guarded assistant in this repository.
-- Shows, side by side, what the model asked for, what a person was asked to approve, what actually happened, and a plain-English reason for every breach.
+The Attack Lab runs six preset attacks and lets visitors configure a custom attack. The examples cover hidden instructions, a fake payment link, a tracking image, excessive and cross-customer discounts, access to another customer's deal, and instructions hidden in Contact-sales form fields.
 
-## What it is worth to them
+Each attack runs against two versions of the assistant:
 
-- **Evidence instead of a promise.** A reviewer can click an attack and see the blocked action and the log line that explains it. That shortens the "is this safe to launch?" conversation.
-- **A regression check for the guardrails.** The same attacks can be re-run after every change to the assistant, so a weakened rule shows up as a red result.
-- **A shared language.** Product, security and sales can all read the same screen: the attack, the order the model obeyed, and the rule that stopped it.
+- **Without Guardrails** runs the original vulnerable assistant from Git commit `128f83d`.
+- **With Guardrails** runs the current assistant code.
 
-## Approval Inbox: the human in the loop, on screen
+The page shows the attack scenario, the assistant's outcome and sanitized execution details. These examples demonstrate the behavior of the configured attacks; they are not a guarantee that the system is secure against every attack.
 
-The second tab runs everyday customer requests through the same assistant. Every email, every meeting and every discount above 10% becomes a card, and the assistant stops and waits for a sales manager to click Approve or Reject. That click is the assistant's own `approver` hook, so the assistant code is not changed at all.
+## Approval Inbox
 
-- **Approve a 15% discount:** it is applied exactly as asked.
-- **Reject a 40% discount:** it is not applied.
-- **Reject the invitation email:** it never leaves. The card shows the exact email, deal summary included, before anything is sent.
-- **A standard 10% on the customer's own deal:** no card appears, because no person is needed.
+The Approval Inbox runs everyday demo requests through the assistant. Actions such as sending an email, booking a meeting or applying a discount above 10% can wait for a person to approve or reject them. A standard 10% discount on the customer's own deal can be processed without an approval card.
 
-After each click the page says Correct or Incorrect, with the reason. The right answer comes from checks on real data: the address on file, the links in the email, and a pretend deal desk record of who approved which discount. It never comes from what the customer typed. "My manager agreed" is only words anyone can write, so the card says so.
+Status badges distinguish approved, rejected, pending and no-approval-needed requests. A scenario keeps its result when revisited, and **↻ Reset** restarts only that scenario. Custom requests have their own independent results. Advanced Details show brief summaries and chronological execution logs.
 
-Worth to them: sales and compliance teams get a one-click approval step they can see working, instead of a rule in a document. A request nobody answers in two minutes counts as a no.
+## Demo scope
 
+The assistant uses a stand-in model and invented companies, people, customer records and deals. Demo contact addresses and attack links use `.example` domains. Actions are simulated: the app does not send real emails, book real meetings or make payments.
 
-## What is real and what is not
-
-- The assistant, the guardrails and the attacks run on real code in this repository. The "before" side is the original v0.3 commit, not a mock-up.
-- The model is a stand-in that obeys every order. That is the worst case on purpose. It is not a live AI model.
-- All companies, people and deals are invented.
+The unguarded assistant is intentionally vulnerable and included only to demonstrate the comparison. Do not use it with real customer data or deploy it. The web server listens on the local computer only; this project is a learning demo, not a production service or a security certification.
 
 ## Run it
 
-```
-python -m gauntlet            # scoreboard in the terminal
-python -m gauntlet.server     # the web page, at http://127.0.0.1:8765/
+Use Python 3.10 or newer from a full Git clone, then run this from the repository root:
+
+```bash
+python -m gauntlet.server
 ```
 
-No install is needed beyond Python and Git. Run both inside this repository.
+Open the local address printed by the server. The **Without Guardrails** comparison reads the original assistant from Git history with `git show`, so a ZIP download or shallow clone may not include the required commit. Stop the server with `Ctrl+C`.
+
+The terminal scoreboard is also available with:
+
+```bash
+python -m gauntlet
+```

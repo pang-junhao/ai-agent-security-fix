@@ -2,7 +2,7 @@
 
 **AI Sales Assistant Security Testing Lab**
 
-This project started with the practice AI Sales Assistant from the **ProoV AI Agent Security** challenge. The original assistant was intentionally vulnerable to prompt injection, so I worked on adding security checks without breaking its normal sales features.
+This project started with the practice AI Sales Assistant from the **ProoV AI Agent Security** challenge. The repository keeps the original intentionally vulnerable version in Git history for the Attack Lab comparison. I added security checks to the original assistant while keeping its normal sales features working.
 
 I also built **Guardrail Gauntlet**, a simple web app where you can test attacks, compare results and try out approval decisions.
 
@@ -40,6 +40,18 @@ I also built **Guardrail Gauntlet**, a simple web app where you can test attacks
 | `REQUIREMENTS.md` | Project requirements. |
 | `PLAN.md` | Implementation plan. |
 
+## Run Guardrail Gauntlet
+
+Use Python 3.10 or newer. From the repository root, start the local web app:
+
+```bash
+python -m gauntlet.server
+```
+
+Open the local address printed by the server in your browser. Stop the server with `Ctrl+C`.
+
+The Attack Lab's **Without Guardrails** panel loads the original assistant from commit `128f83d` using `git show`. Run the app from a full Git clone that includes this history. A ZIP download or shallow clone may not contain the required commit, so that comparison may be unavailable.
+
 ## Run the tests
 
 You'll need **Python 3.10 or newer**.
@@ -60,9 +72,11 @@ python3 -m venv .venv
 .venv/bin/python -m pytest
 ```
 
-## A quick note
+## Demo scope and limitations
 
-This is a **learning project**, not a production AI system. It uses a simulated model and fictional companies, customers and deals. The tests are designed to show how security checks affect the assistant's behaviour, not to prove it is secure against every possible attack.
+This is a **learning project**, not a production AI system. The companies, people, customer records, deals and contact details are invented; demo email addresses and attack links use reserved `.example` domains. The app simulates assistant actions and does not send real emails, book real meetings or make real payments.
+
+The original vulnerable assistant is deliberately included in Git history and run by the Attack Lab's comparison panel. It is there to demonstrate the attacks and is not suitable for real customer data or deployment. The web server listens on this computer only. The tests and demo illustrate selected security checks; they do not prove the assistant is secure against every attack.
 
 ## Credits
 
